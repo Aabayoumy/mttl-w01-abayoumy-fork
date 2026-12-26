@@ -32,8 +32,8 @@ What a strip running this fork does that an upstream `v2.1.0` strip does not:
    single gate in the command queue makes every path obey it — buttons, web UI (single and ALL),
    HA/MQTT (single and ALL), auto-off timers and schedules. A refused *manual* command flashes that
    channel's LED three times. Protection always still cuts.
-5. **Lock visibility in Home Assistant.** `sensor.mttl_<short>_lock`: the locked outlet list as
-   state, the mask nibble as attribute, retained.
+5. **Lock control from Home Assistant.** One switch per outlet, `switch.mttl_<short>_lock1..4`
+   (ON = locked), replacing the earlier read-only `sensor.mttl_<short>_lock` (§10).
 6. **Timers stay on the device.** The eight auto-off timer entities per strip are no longer
    announced (34 → 26 entities); the timers themselves remain in the web UI, on the buttons and on
    MQTT `…/timerN/set`.
@@ -72,13 +72,18 @@ What a strip running this fork does that an upstream `v2.1.0` strip does not:
 16. **Reset kWh button.** A *Reset kWh* (`صفّر kWh`) button appears on the controls row alongside
     *All ON* / *All OFF*. It POSTs to `/api/energy`; the firmware sets a flag in the worker loop and
     calls `mttl_sdk_energy_reset()` to zero all energy counters atomically from the worker thread.
+17. **Outlets come back on after a power cut, locked ones included.** The latching relays come back
+    *released* after mains loss while flash still records them as on, and a locked outlet then
+    stayed dark because every command path refused it. Once per boot the firmware re-drives every
+    outlet saved as on (§10).
 
 All of this is RAM-budget work: the firmware text shares its region with the gzipped web UI, and the
 linker refuses an image that crosses the reserved stack budget. The auto-off feature added ~575 B of
 C text and ~761 B of UI gzip, requiring the MSP reserve to be reduced from 4096 B to 3072 B
 (`__mttl_msp_limit` raised from `0x1006F000` to `0x1006F400`). Features #15 and #16 added a further
 ~292 B of C text and ~108 B of UI gzip. The published build (20,051 of the 20,200 B UI cap) leaves a
-**112 B** static gap to the MSP limit. Per-object costs, the build log and every
+**112 B** static gap to the MSP limit. Feature #17 and the HA lock switches cost ~84 B of C text
+(no UI change). The `abayoumy-lock-ha` build leaves **36 B**. Per-object costs, the build log and every
 measurement are in [`docs/FEATURE-per-channel-current.md`](docs/FEATURE-per-channel-current.md).
 
 ### Upstream vs this fork, side by side
@@ -93,11 +98,12 @@ measurement are in [`docs/FEATURE-per-channel-current.md`](docs/FEATURE-per-chan
 | trip visibility | device web UI only | `sensor.mttl_<short>_protection` (index 25) |
 | padlock meaning | disables the **physical button** only (`control_enqueue` filtered its mask by `local==2`) | **every** command path is refused |
 | lock feedback | a locked button press flashes that LED | any refused *manual* command flashes that LED 3×; timer and schedule refusals stay silent |
-| lock visibility | none | `sensor.mttl_<short>_lock` (index 26) |
+| lock in HA | none | four switches `switch.mttl_<short>_lock1..4` (indices 26–29), lock and unlock |
+| after a mains power cut | relays assumed to have held; only the LEDs are restored | every outlet saved as on is re-driven on once at boot, lock included |
 | locked outlet + an auto-off timer | allowed (the timer switched the outlet) | refused when saving, and normalised away when an older record is loaded |
 | schedules that target a locked outlet | fire | kept as data, cannot fire while locked, work again after unlocking |
 | timers announced to HA | 8 entities + retained state topics per strip | none — a device feature only |
-| entities announced per strip | 34 | **27** (34 → 26 with the timers removed, +1 for the lock sensor) |
+| entities announced per strip | 34 | **30** (34 → 26 with the timers removed, +4 lock switches) |
 | OTA build id | random `secrets.token_hex(8)`; the OTA page accepted `/^[0-9a-f]{16}$/` only | `MTTL_OTA_BUILD_ID` used verbatim; the page accepts `/^[0-9a-z][0-9a-z._-]{3,31}$/` |
 | protection-tab footer | *"No automatic ON or lock. Sensor failures show errors only. This does not replace hardware safety protection."* | removed — protection is implemented; the two-round policy hint above the form stays |
 | settings record | v7 in two 4 KiB sectors | **v9 payload** (v7 + 4 × `u16 channel_current_ma` + `u8 auto_off_mask` + `u16 auto_off_threshold_mw` + `u16 auto_off_minutes`) in 2.1.0's 128-record append journal; the two 2.0.x sectors are imported once, then erased |
@@ -197,31 +203,32 @@ is visible and consistent:
   Unlock it before registering a timer."*, inputs disabled, value forced to 0), and the scheduler
   hint notes that a schedule does not switch a locked outlet either.
 
-| lock in Home Assistant | |
+| lock in Home Assistant (patch `0020`) | |
 |---|---|
-| entity | `sensor.mttl_<short>_lock` — "… Lock", `entity_category: diagnostic` |
-| index | `MTTL_HA_LOCK_INDEX` = **26**, appended after the trip sensor |
-| state | the locked outlet list as text: `1`, `1,3`, or `none` when nothing is locked |
-| attribute | `mask` — the same nibble the device stores in `button_lock` (bit 0 = outlet 1 … bit 3 = outlet 4) |
-| topic | `<base>/lock`, **retained** (it describes a setting, not a sample) |
-| payload | `{"mask":N,"locked":"1,3"}` / `{"mask":0,"locked":"none"}` |
-| published | on change, plus once after every (re)connect — the app struct starts at `0xff`, so a reconnect always republishes |
+| entities | `switch.mttl_<short>_lock1` … `lock4`, named "<outlet name> Lock"; ON = locked |
+| indices | `MTTL_HA_LOCK_INDEX` = **26** … 29, after the trip sensor |
+| command | `<base>/5/set` … `<base>/8/set` (outlet 1…4), `ON` / `OFF`, not retained |
+| state | the retained `<base>/lock` topic, payload `{"mask":N}`; each switch reads its own bit with `{{ 'ON' if value_json.mask//<bit>%2 else 'OFF' }}` |
+| published | on change, plus once after every (re)connect (the app struct starts at `0xff`) |
+
+Before patch `0020` the lock was a read-only `sensor.mttl_<short>_lock` (patch `0006`), with payload
+`{"mask":N,"locked":"1,3"}`.
 
 Behaviour notes:
 
 * **Refused commands need no special handling in HA**: the switches are announced with
   `optimistic: false`, so Home Assistant reverts the entity to the device's real state on its own.
   The command topics are not retained, so nothing is replayed when the outlet is unlocked.
-* Unlocking restores full control immediately — no reboot, nothing queued.
-* Reading it in a template: `states('sensor.mttl_9d270aa_lock') != 'none'` is usually easiest; for
-  the nibble, `state_attr('sensor.mttl_<short>_lock','mask')` needs the `// 2 ** i` idiom because
-  Jinja has no bitwise operators.
-* A locked outlet is never a dead end — the lock never blocks *configuration*: unlock it (web UI,
-  HA, or the button) and switch it on. My BedRoom strip came up with its `PVE1` outlet already
-  locked on the *old* firmware and the new build simply read that setting back and published it.
-* **Downgrade caveat**: the config topic is retained, so flashing back to a pre-fork build leaves a
-  stale `sensor.mttl_<short>_lock` entity in HA that never updates again. Clear
-  `homeassistant/sensor/mttl_<short>_lock/config` and `<base>/lock` if that happens.
+* A lock change from HA takes the same one-shot flash save as the long-press (both go through
+  `timer_config_request()` with `MTTL_LOCK_REQUEST`). The outlet LED flashes to confirm. **Locking
+  also clears that outlet's auto-off timer and idle auto-off**, which a locked outlet cannot carry.
+  Before `0020`, a long-press lock was silently refused when the outlet had a timer.
+* Unlocking restores full control immediately: no reboot, nothing queued.
+* A locked outlet that is *off* (e.g. after a protection cut) stays off until it is unlocked: from
+  HA, the web UI or the button.
+* **Upgrading from a 27-entity build**: clear the retained `homeassistant/sensor/mttl_<short>_lock/config`
+  first, or HA keeps a stale lock sensor. **Downgrading**: clear
+  `homeassistant/switch/mttl_<short>_lock1..4/config`.
 
 ### 4. Timers are a device feature, not HA entities (`patches/0005-…`)
 
@@ -320,6 +327,21 @@ its action row: the on/off switch (half width) and **Restart** (`ريستارت`
 | where it runs | browser-side (`ui/live.js`) over the existing `/api/control` — no firmware change, no new endpoint, no timer in flash. Closing the tab during the five seconds leaves the outlet off; that is the one caveat, and it is why the countdown is on the button |
 | log | English, like the rest of the Logs panel: `Outlet 1: restarting (off for 5 s)`, and on failure `Outlet 1: restart could not switch it back on` |
 
+### 10. Power-on restore (patch `0020`)
+
+The relays are latching, and the firmware used to restore only the LEDs at boot
+(*"Restore indicators without pulsing latching relay coils"*). In practice the relays come back
+**released** after a mains cut, while flash still records them as on. A locked outlet then stayed off
+with no way back except unlocking it, which matters for an outlet that feeds a server.
+
+Now, on the worker's first pass (before any web, MQTT or button command can arrive), every outlet
+saved as on gets one priority ON command through `relay_force(mask, 1)`. This is the old
+`protection_off()` generalised to on/off; the protection cut is now `relay_force(cut_mask ?: 15, 0)`
+with unchanged behaviour. The restore bypasses the lock on purpose: it restores the locked state
+rather than commanding against it. Pulsing the set coil of a relay that already holds doesn't
+interrupt power, so an OTA reboot stays harmless. Outlets saved as off, including those a protection
+trip cut, are left alone.
+
 ### Not built: Home Assistant control of the limits — measured, does not fit
 
 Four MQTT `number` entities (read *and* write the limits from HA) were implemented and measured: the
@@ -342,7 +364,7 @@ is on; HTTP and MQTT are unauthenticated on the LAN, so the strip belongs on a t
 
 ## Patches
 
-Seventeen commits on top of upstream `v2.1.0`. `.patch` is `git format-patch` output (apply with `git am`),
+Eighteen commits on top of upstream `v2.1.0`. `.patch` is `git format-patch` output (apply with `git am`),
 `.diff` is the same commit as a plain diff for reading.
 
 | patch | commit | feature |
@@ -364,6 +386,7 @@ Seventeen commits on top of upstream `v2.1.0`. `.patch` is `git format-patch` ou
 | `0017-card-green-edge-when-on` | `df12290` | revert full green background; keep green double-edge border only (§14) |
 | `0018-idle-autooff-channel-lock` | `a2511fa` | idle auto-off per channel; long-press channel button ≥ 5 s to toggle lock (§13) |
 | `0019-hostname-header-reset-kwh` | `98435e7` | device name in page header; Reset kWh button on controls row (§15, §16) |
+| `0020-ha-lock-switches-boot-restore` | `1456828` | HA lock switch per outlet (sensor → 4 switches, 27 → 30); re-drive saved-on outlets at boot (§3, §10) |
 
 `patches/README.md` documents each patch; `patches/2.0.15/` holds the earlier series based on the
 older 2.0.15 base (superseded, kept for reference).
@@ -388,7 +411,7 @@ cd mttl_w01_standalone && git checkout v2.1.0
 # 2. apply this series (resulting tree: 0f164b82db2da9dc264e043724ab38b21d051152)
 git am /path/to/mttl-w01-abayoumy-fork/patches/00*.patch
 
-# 3. host unit tests (no hardware needed) — expect 265 checks, 0 failed
+# 3. host unit tests (no hardware needed) — expect 305 + 31 checks, 0 failed
 sh source/standalone/host_test/run.sh
 cd source/standalone && for t in tests/*.cjs; do node "$t"; done   # 4 node tests
 
@@ -411,6 +434,22 @@ curl -s http://<strip-ip>/api/firmware/status   # expect build_id abayoumy-autoo
 
 ## The build in `firmware/`
 
+### Latest: `abayoumy-lock-ha` (patch 0020), built but **not yet flashed**
+
+| | |
+|---|---|
+| file | `mttl-w01-2.1.0-abayoumy-lock-ha.fwr` |
+| size | 335,960 bytes |
+| sha256 | `51bb40ff0c4786fd1f62b1433d59eea96480c0ea1a979ff8419473e18e6a9aa2` |
+| build id / version | `abayoumy-lock-ha` / `2.1.0` (base `v2.1.0`) |
+| RAM gap to MSP | 36 bytes free |
+| UI assets | unchanged from `abayoumy-autooff` (20,051 bytes gzip) |
+
+Built twice with the same sha256. Host tests pass. It has not been tested on hardware yet, so the
+strips still run `abayoumy-autooff`, below.
+
+### Running on both strips: `abayoumy-autooff` (patch 0019)
+
 | | |
 |---|---|
 | file | `mttl-w01-2.1.0-abayoumy-autooff.fwr` |
@@ -424,16 +463,17 @@ curl -s http://<strip-ip>/api/firmware/status   # expect build_id abayoumy-autoo
 Only the latest build is published. The earlier ids (`abayoumy`, `abayoumy-notimers`, `abayoumy-lock`,
 `abayoumy-en`, `abayoumy-en-ar`) were intermediate steps; their logs and manifests are not in this repo.
 Rebuilding `abayoumy-autooff` from the patch series gives the same sha256 twice in a row. It was flashed to both
-strips on 2026-11-01 — the LivingRoom strip (`10.0.0.53`) first, then the BedRoom strip (`10.0.0.54`),
+strips on 2026-11-01 — the LivingRoom strip (then `10.0.0.53`) first, then the BedRoom strip (then `10.0.0.54`),
 whose `PVE1` outlet feeds the Proxmox host and held through both OTA reboots.
 
 
 ## Home Assistant
 
-With MQTT discovery, a strip running this build announces **27 entities**: the four switches plus an
-ALL switch, voltage/current/power/energy per outlet and totals, and the two safety sensors —
-`…_protection` (trip state: `channel_mask` as state, latched `reason` as attribute) and `…_lock`
-(locked outlet list as state, mask as attribute). Entity contract, topics, payloads and template
+With MQTT discovery, a strip running `abayoumy-lock-ha` announces **30 entities**: the four switches
+plus an ALL switch, voltage/current/power/energy per outlet and totals, the protection sensor
+`…_protection` (trip state: `channel_mask` as state, latched `reason` as attribute), and the four lock
+switches `…_lock1..4` (§3). `abayoumy-autooff` announces 27: the same, with a read-only `…_lock`
+sensor instead of the switches. Entity contract, topics, payloads and template
 recipes: [`docs/HA-LIMITS-WIRING.md`](docs/HA-LIMITS-WIRING.md).
 
 Timers are intentionally not announced (§4). MQTT is needed for Home Assistant visibility and

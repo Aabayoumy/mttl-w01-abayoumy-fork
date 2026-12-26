@@ -23,6 +23,11 @@ Base: upstream tag `v2.1.0` (upstream `main`). Result: branch
 | `0011-restart-button` | `adae332` | half-width on/off switch plus a per-outlet Restart (off, 5 s, on); disabled when the outlet is off or locked; countdown and English log lines |
 | `0012-restart-hidden-when-off-or-locked` | `b21aaa5` | the Restart button is hidden unless the outlet is on and unlocked (it stays visible during the countdown) |
 | `0013-default-tab-power-strip` | `4f166a1` | a refresh opens on the power strip; Settings > Wi-Fi is chosen only in Setup AP (2), so a refresh during Connecting/Fault no longer sticks there |
+| `0016-card-green-when-on` | `e36ff04` | green card background (white text) when an outlet is on |
+| `0017-card-green-edge-when-on` | `df12290` | revert the full green background; keep a green double edge only |
+| `0018-idle-autooff-channel-lock` | `a2511fa` | idle auto-off per channel; long-press a channel button ≥ 5 s to toggle its lock (v9 settings) |
+| `0019-hostname-header-reset-kwh` | `98435e7` | device name in the page header; Reset kWh button |
+| `0020-ha-lock-switches-boot-restore` | `1456828` | HA lock switch per outlet, `switch.…_lock1..4` via `<base>/5..8/set`, replacing the lock sensor (27 → 30 entities); outlets saved as on are re-driven once at boot, lock included, so a locked outlet comes back after a power cut |
 
 Verified: `git am patches/0001-*.patch … 0013-*.patch` on a clean `v2.1.0`
 checkout reproduces tree `0f164b82…` exactly, the host suite passes (265 checks,

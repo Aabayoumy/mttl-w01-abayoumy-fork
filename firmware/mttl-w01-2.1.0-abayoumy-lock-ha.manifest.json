@@ -1,0 +1,54 @@
+{
+  "version": "2.1.0",
+  "profile": "NETWORK_OTA_TEST_RAM_SETTINGS",
+  "elf_sha256": "2da012351c18fc3616d56d2ce2f286858af476ebb32cca41b71c861794752a7a",
+  "files": [
+    {
+      "path": "/root/mttl_lockha/source/standalone/results/network-ota-test/mttl-w01-2.1.0-network-OTA-test.bin",
+      "bytes": 335960,
+      "sha256": "1472cd0b2ec8680473ab1a3e5d2e9ac47de5cf23610e0f7d26c9aaaeace2a4e6"
+    },
+    {
+      "path": "/root/mttl_lockha/source/standalone/results/network-ota-test/mttl-w01-2.1.0-network-OTA-test.fwr",
+      "bytes": 335960,
+      "sha256": "51bb40ff0c4786fd1f62b1433d59eea96480c0ea1a979ff8419473e18e6a9aa2"
+    }
+  ],
+  "network_start_verified_in_setup_machine_code": true,
+  "setup_arm_mock_success_failure_cases": 2,
+  "objcopy_byte_match": true,
+  "bin_fwr_roundtrip": true,
+  "native_ota_hardware_field_verified": true,
+  "msp_reserve_bytes": 3072,
+  "static_gap_to_msp_bytes": 36,
+  "link_warning_count": 1035,
+  "boot_signature": "FFFFFFFFFFFFFFFF",
+  "device_written": false,
+  "target_boot_verified": false,
+  "validation_profile": "Portable format/roundtrip and setup emulator; original decoder fixture not included",
+  "production_ready": false,
+  "relay_enabled": true,
+  "settings_persistent": false,
+  "ota_write_enabled": true,
+  "settings_flash_enabled": true,
+  "settings_banks": [
+    [
+      "0x70000",
+      "0x80000"
+    ],
+    [
+      "0xe0000",
+      "0xf0000"
+    ]
+  ],
+  "settings_record_bytes": 1024,
+  "settings_migration": true,
+  "settings_migration_source": "one-time import of the 2.0.x v8 record at 0xee000/0xef000",
+  "initial_rtos_heap_bytes": 39936,
+  "sensor_gpio_enabled": true,
+  "ota_runtime_validated": false,
+  "warning": "Experimental bring-up candidate, not target-boot validated. Recovery debugger required. No direct full-flash writing; no bootloader/factory replacement.",
+  "build_id": "abayoumy-lock-ha",
+  "watchdog_enabled": true,
+  "legacy_relay_timing": false
+}
