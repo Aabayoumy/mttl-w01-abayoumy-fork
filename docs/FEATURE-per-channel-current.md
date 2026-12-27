@@ -983,7 +983,7 @@ cost REST sensor for *reading* the limits is still available if wanted.
 * **Downgrade**: **both** strips have now persisted a v8 record, so firmware
   ≤ 2.0.14 can no longer read their settings — it would fall back to defaults
   (credentials lost, setup AP). Unavoidable with a persisted-format version bump;
-  re-provisioning via the setup AP is straightforward (`addon/tools/provision.py`).
+  re-provisioning via the setup AP is straightforward (the strip's setup-AP web page; the old add-on provisioning script is retired).
 * Upstream README: *"Failed installation may require debugger recovery"* — there
   is no automatic slot rollback, so flashing a strip that carries a real load
   (PVE host, TV) is a production risk. The device's own web UI keeps offering the
