@@ -1,0 +1,165 @@
+# MTTL-W01 outlet card for Home Assistant (custom:button-card)
+#
+# Needs: the abayoumy-lock-ha firmware (switch.mttl_<id>_lock1..4) and
+# button-card (HACS -> Frontend -> "button-card").
+#
+# Paste the `button_card_templates:` block at the TOP LEVEL of your dashboard's
+# raw configuration (Dashboard -> pencil -> three dots -> Raw configuration editor),
+# above `views:`. Then add cards like the ones in example-cards.yaml.
+#
+#   tap        switch the outlet (refused by the strip while locked)
+#   long-press lock / unlock, after a confirmation
+#   double-tap more-info
+#
+# The name comes from the strip itself (entity friendly name minus the device
+# name), so renaming an outlet on the strip renames the card.
+
+button_card_templates:
+  hc_tile:
+    show_state: true
+    show_label: false
+    tap_action:
+      action: toggle
+      haptic: light
+    hold_action:
+      action: more-info
+    state_display: |
+      [[[
+        const s = entity ? entity.state : 'unavailable';
+        if (s === 'unavailable' || s === 'unknown') return 'Unavailable';
+        return s === 'on' ? 'On' : 'Off';
+      ]]]
+    styles:
+      card:
+      - padding: 12px 12px 10px
+      - border-radius: 16px
+      - background: rgba(255,255,255,0.035)
+      - border: 1px solid rgba(130,180,210,0.14)
+      - box-shadow: none
+      - min-height: 96px
+      - transition: all .25s ease
+      grid:
+      - grid-template-areas: '"i" "n" "s"'
+      - grid-template-columns: 1fr
+      - grid-template-rows: 38px min-content min-content
+      - justify-items: start
+      - align-items: center
+      img_cell:
+      - width: 36px
+      - height: 36px
+      - border-radius: 12px
+      - background: rgba(255,255,255,0.06)
+      - justify-self: start
+      icon:
+      - width: 20px
+      - color: '#8aa3b5'
+      name:
+      - font-size: 13px
+      - font-weight: '600'
+      - color: '#e8f1f6'
+      - justify-self: start
+      - margin-top: 8px
+      - max-width: 100%
+      - overflow: hidden
+      - text-overflow: ellipsis
+      - white-space: nowrap
+      state:
+      - font-size: 11px
+      - color: '#8aa3b5'
+      - justify-self: start
+      - margin-top: 1px
+    state:
+    - id: 'on'
+      value: 'on'
+      styles:
+        card:
+        - background: linear-gradient(160deg, rgba(90,209,192,0.20), rgba(90,209,192,0.05))
+        - border: 1px solid rgba(90,209,192,0.45)
+        img_cell:
+        - background: '#5ad1c0'
+        - box-shadow: 0 0 18px rgba(90,209,192,0.45)
+        icon:
+        - color: '#06302a'
+        state:
+        - color: '#5ad1c0'
+        - font-weight: '600'
+    - id: unavailable
+      value: unavailable
+      styles:
+        card:
+        - opacity: '0.45'
+        state:
+        - color: '#ef7b7b'
+  hc_outlet:
+    template: hc_tile
+    styles:
+      card:
+      - min-height: 84px
+      - padding: 10px
+      - position: relative
+      img_cell:
+      - width: 30px
+      - height: 30px
+      - border-radius: 10px
+      icon:
+      - width: 17px
+      grid:
+      - grid-template-rows: 32px min-content min-content
+      name:
+      - font-size: 12px
+      custom_fields:
+        lock:
+        - position: absolute
+        - top: 10px
+        - right: 10px
+        - line-height: '0'
+    name: |
+      [[[
+        const nm = (() => { if (!entity) return '';
+        const f = entity.attributes.friendly_name || entity.entity_id;
+        const a = states[entity.entity_id.replace(/_sw\d$/, '_all')];
+        const p = a && a.attributes.friendly_name ? a.attributes.friendly_name.replace(/ SW All$/, '') : '';
+        return p && f.startsWith(p + ' ') ? f.slice(p.length + 1) : f;
+        })();
+        return nm;
+      ]]]
+    state_display: |
+      [[[
+        const s = entity ? entity.state : 'unavailable';
+        if (s === 'unavailable' || s === 'unknown') return 'Unavailable';
+        const lk = entity ? states[entity.entity_id.replace(/_sw(\d)$/, '_lock$1')] : undefined;
+        const locked = !!lk && lk.state === 'on';
+        return (s === 'on' ? 'On' : 'Off') + (locked ? ' · Locked' : '');
+      ]]]
+    custom_fields:
+      lock: |
+        [[[
+          const lk = entity ? states[entity.entity_id.replace(/_sw(\d)$/, '_lock$1')] : undefined;
+          const locked = !!lk && lk.state === 'on';
+          if (!lk) return '';
+          return locked ? '<ha-icon icon="mdi:lock" style="--mdc-icon-size:16px;color:#f5c76a"></ha-icon>' : '<ha-icon icon="mdi:lock-open-variant-outline" style="--mdc-icon-size:15px;color:rgba(138,163,181,0.45)"></ha-icon>';
+        ]]]
+    hold_action:
+      action: perform-action
+      perform_action: switch.toggle
+      target:
+        entity_id: |
+          [[[
+            return entity.entity_id.replace(/_sw(\d)$/, '_lock$1');
+          ]]]
+      haptic: medium
+      confirmation:
+        text: |
+          [[[
+            const lk = entity ? states[entity.entity_id.replace(/_sw(\d)$/, '_lock$1')] : undefined;
+            const locked = !!lk && lk.state === 'on';
+            const nm = (() => { if (!entity) return '';
+            const f = entity.attributes.friendly_name || entity.entity_id;
+            const a = states[entity.entity_id.replace(/_sw\d$/, '_all')];
+            const p = a && a.attributes.friendly_name ? a.attributes.friendly_name.replace(/ SW All$/, '') : '';
+            return p && f.startsWith(p + ' ') ? f.slice(p.length + 1) : f;
+            })();
+            return locked ? `Unlock ${nm}? It can then be switched from HA, the web page, timers and its button.` : `Lock ${nm}? Every on/off command will be refused until it is unlocked (protection still cuts it).`;
+          ]]]
+    double_tap_action:
+      action: more-info

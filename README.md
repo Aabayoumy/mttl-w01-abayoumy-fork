@@ -399,6 +399,7 @@ older 2.0.15 base (superseded, kept for reference).
 | `docs/` | `FEATURE-per-channel-current.md` — the full write-up (design, measurements, every on-hardware verification run); `HA-LIMITS-WIRING.md` — the Home Assistant entity contract, template recipes, RAM options; `REVIEW-per-channel-protection.md` — design review; `BUILD_LXC.md` — the build environment. Paths quoted inside these documents are relative to this repository's root |
 | `tools/` | build/verify helpers (`measure-build.py`, `fwr-compare.py`, `fwr-asset-compare.py`, `sdk-overlays.py`, `ui-asset-report.py`, `strip-snapshot.sh`, `strip-config-write.py`) — see `tools/README.md` |
 | `firmware/` | the latest compiled firmware, its manifest and `SHA256SUMS` |
+| `ha/` | Home Assistant dashboard outlet card (lock badge, long-press lock/unlock, names from the strip) — see [`ha/README.md`](ha/README.md) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | upstream MIT notice; third-party component notices carried over from upstream |
 
 ## Apply, build, flash
@@ -434,7 +435,7 @@ curl -s http://<strip-ip>/api/firmware/status   # expect build_id abayoumy-autoo
 
 ## The build in `firmware/`
 
-### Latest: `abayoumy-lock-ha` (patch 0020), built but **not yet flashed**
+### Latest: `abayoumy-lock-ha` (patch 0020), running on both strips
 
 | | |
 |---|---|
@@ -445,10 +446,11 @@ curl -s http://<strip-ip>/api/firmware/status   # expect build_id abayoumy-autoo
 | RAM gap to MSP | 36 bytes free |
 | UI assets | unchanged from `abayoumy-autooff` (20,051 bytes gzip) |
 
-Built twice with the same sha256. Host tests pass. It has not been tested on hardware yet, so the
-strips still run `abayoumy-autooff`, below.
+Built twice with the same sha256. Host tests pass. Flashed on 2026-12-26: the BedRoom strip first, where
+`PVE1` stayed on and locked through the OTA reboot, then the LivingRoom strip. Settings were identical
+before and after on both. HA lock/unlock was tested from HA. The new HA entities had no unavailable states.
 
-### Running on both strips: `abayoumy-autooff` (patch 0019)
+### Previous: `abayoumy-autooff` (patch 0019), rollback image
 
 | | |
 |---|---|
@@ -475,6 +477,17 @@ plus an ALL switch, voltage/current/power/energy per outlet and totals, the prot
 switches `…_lock1..4` (§3). `abayoumy-autooff` announces 27: the same, with a read-only `…_lock`
 sensor instead of the switches. Entity contract, topics, payloads and template
 recipes: [`docs/HA-LIMITS-WIRING.md`](docs/HA-LIMITS-WIRING.md).
+
+### Dashboard card
+
+[`ha/`](ha/README.md) has a ready-made [button-card](https://github.com/custom-cards/button-card) template.
+Each outlet card shows the outlet name read from the strip, On/Off with a padlock and "· Locked". Tap
+switches the outlet, long-press locks or unlocks it (with a confirmation), and double-tap opens more-info. To
+use it:
+
+1. Install button-card from HACS (Frontend).
+2. Paste `ha/mttl-outlet-card.yaml` into the dashboard's raw configuration.
+3. Add the cards from `ha/example-cards.yaml`, with your strip id in place of `XXXXXXX`.
 
 Timers are intentionally not announced (§4). MQTT is needed for Home Assistant visibility and
 control only — protection, timers, schedules and the lock all work on the device without a broker.

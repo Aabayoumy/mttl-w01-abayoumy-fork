@@ -1,0 +1,44 @@
+# Four outlet cards for one strip. Replace XXXXXXX with your strip's HA id
+# (the part after "mttl_" in its entity ids, e.g. switch.mttl_9d270aa_sw1).
+# triggers_update makes the card redraw when the lock or the device name changes.
+# Icons are yours to pick; the name is read from the strip.
+type: grid
+columns: 4
+square: false
+cards:
+- type: custom:button-card
+  template: hc_outlet
+  entity: switch.mttl_XXXXXXX_sw1
+  icon: mdi:server
+  grid_options:
+    columns: 3
+  triggers_update:
+  - switch.mttl_XXXXXXX_lock1
+  - switch.mttl_XXXXXXX_all
+- type: custom:button-card
+  template: hc_outlet
+  entity: switch.mttl_XXXXXXX_sw2
+  icon: mdi:power-socket-eu
+  grid_options:
+    columns: 3
+  triggers_update:
+  - switch.mttl_XXXXXXX_lock2
+  - switch.mttl_XXXXXXX_all
+- type: custom:button-card
+  template: hc_outlet
+  entity: switch.mttl_XXXXXXX_sw3
+  icon: mdi:power-socket-eu
+  grid_options:
+    columns: 3
+  triggers_update:
+  - switch.mttl_XXXXXXX_lock3
+  - switch.mttl_XXXXXXX_all
+- type: custom:button-card
+  template: hc_outlet
+  entity: switch.mttl_XXXXXXX_sw4
+  icon: mdi:power-socket-eu
+  grid_options:
+    columns: 3
+  triggers_update:
+  - switch.mttl_XXXXXXX_lock4
+  - switch.mttl_XXXXXXX_all
